@@ -130,6 +130,7 @@ See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
 | [`src/gas_storage/models.py`](src/gas_storage/models.py) | Physics of Models 1, 2, 3 (Carmona–Ludkovski), reference tables |
 | [`src/gas_storage/ly_vath_pham.py`](src/gas_storage/ly_vath_pham.py) | Closed-form two-regime benchmark and its regression scheme |
 | [`src/gas_storage/market.py`](src/gas_storage/market.py) | Facility on a real forward curve: exact intrinsic DP, LSMC, OU calibration |
+| [`src/gas_storage/greeks.py`](src/gas_storage/greeks.py) | Forward deltas by contract month (exact intrinsic, LSMC pathwise, full-revaluation control) and delta-hedging backtest |
 | [`src/gas_storage/data.py`](src/gas_storage/data.py) | Public data loaders: Henry Hub spot (EIA), Henry Hub futures strip |
 | [`scripts/value_hh_storage.py`](scripts/value_hh_storage.py) | Intrinsic vs extrinsic value of a storage year on today's Henry Hub curve |
 | [`tests/`](tests) | Known-solution tests and bit-for-bit reproduction of the notebooks |
@@ -163,6 +164,10 @@ notebook code (kept frozen in `tests/legacy_notebooks.py`), so the results above
 | Market LSMC with σ → 0 | exact intrinsic DP | < 1% |
 | Simulated spot | E[S_t] = F(0,t) | < 2% |
 | OU calibration on simulated data | true κ, σ | 35%, 5% |
+| Intrinsic delta, two-month curve | −(1+fuel) and +1 | 1e-12 |
+| Intrinsic delta vs finite differences of the DP | exact | 1e-8 |
+| LSMC pathwise delta vs full revaluation (retrained, same seeds) | envelope theorem | 0.03 |
+| Hedge gains | martingale: mean 0 | 4 s.e. |
 
 ## Market valuation: intrinsic vs extrinsic
 
@@ -178,6 +183,54 @@ notebook code (kept frozen in `tests/legacy_notebooks.py`), so the results above
 Before the real run it re-checks the σ → 0 limit on the day's curve. The report (with raw prices)
 goes to `output/`, which is git-ignored.
 
+## Forward deltas by contract month and delta hedging
+
+`gas_storage.greeks` turns the value into a hedgeable book: the delta of contract *k* is the change in
+present value for +1 $/MMBtu on that month (MMBtu of contract per MMBtu of capacity; negative = injection
+month, positive = withdrawal month).
+
+- **Intrinsic**: exact. The intrinsic value is a max of functions linear in the curve, so its delta is the
+  discounted net volume of the optimal schedule in month *k* (injections grossed up by the fuel).
+- **LSMC**: pathwise. Since S_m = F_k·exp(Y_m − v_m/2) for every day of month *k*, the derivative of each
+  path's cash flows is the traded volume times S_m/F_k; re-optimising after a bump has no first-order effect
+  (envelope theorem), which a full revaluation checks.
+- **Backtest**: contracts priced in the model (average of E_t[S_m] over the month), weekly rebalancing with
+  conditional deltas regressed on independent training paths, P&L measured on fresh paths.
+
+On the 2026-12-03 Henry Hub curve (storage year April 2027 to March 2028, κ = 13, σ = 0.78,
+N = 1000, N_eval = 10000), deltas in MMBtu per MMBtu of capacity:
+
+| Month | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 01 | 02 | 03 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Intrinsic | −0.249 | −0.256 | −0.247 | −0.238 | 0 | 0 | 0 | 0 | 0 | +0.494 | +0.461 | 0 |
+| LSMC | −0.230 | −0.219 | −0.169 | −0.033 | +0.031 | −0.059 | −0.085 | −0.039 | +0.221 | +0.461 | +0.233 | +0.017 |
+
+Full revaluation (retrained LSMC, ±2% bump, same seeds) gives −0.229 (Apr), −0.032 (Jul), +0.459 (Jan)
+against −0.230, −0.033, +0.461 pathwise. With volatility the summer injection is spread over the year
+(the facility trades the spot's mean reversion), so the intrinsic hedge is not the right hedge.
+
+Std of the discounted P&L on 4000 fresh paths ($/MMBtu of capacity, mean ≈ 1.72 in every case):
+
+| Hedge | Monthly futures (expire before delivery) | Hedged to the end of the delivery month |
+|---|---|---|
+| None | 0.444 | 0.444 |
+| Static, intrinsic deltas | 0.246 | 0.255 |
+| Static, LSMC deltas at t = 0 | 0.270 | 0.167 |
+| Dynamic, weekly | 0.249 | 0.066 |
+| Dynamic, daily | 0.249 | 0.045 |
+
+With monthly futures only, about 0.25 remains whatever the hedge: it is the spot risk inside the delivery
+month (half-life of 13 days, so a monthly contract barely sees it), which is where the extrinsic value is
+earned. Hedging each month to its end (balance-of-month / daily products) removes about 90% of the risk.
+
+**Caveat, LSMC bias on the deltas.** At σ → 0 the LSMC value is within 0.5% of the intrinsic, but its
+deltas are not: it sells about 0.24 in December instead of February (a nearly flat trade-off, the two
+months are about 1% apart once discounted), because the hat basis in inventory (13 nodes) cannot follow the kink of the value at the
+end of winter. A value error of 0.5% can move a calendar delta by a quarter of the capacity. With 31 nodes
+the σ → 0 artefact drops to 0.06, and at σ = 0.78 the deltas barely move (December +0.209, February +0.245,
+all other months within 0.01): with volatility, most of the December delta is genuine (selling into
+December when spot is high), and the hedge per month should be read to about ±0.02.
+
 ## Limitations and next steps
 
 - **Model 2 vs Model 3 fuel convention**: in notebook 02 (Model 2) gas losses add to the injected *volume*
@@ -188,8 +241,8 @@ goes to `output/`, which is git-ignored.
 
 - **Basis truncation** in low-rate configurations: a richer basis or a non-polynomial approximator (Deep BSDE)
   would reduce the bias.
-- **Greeks**: the max in the Bellman recursion makes finite differences unstable; Malliavin / pathwise methods
-  are a natural extension.
+- **Greeks**: forward deltas are in `gas_storage.greeks` (pathwise, checked by full revaluation). Gamma and
+  vega, and a finer inventory basis to remove the December/February artefact, are next.
 - **Correlated multi-commodity dynamics** for spread trading, of which Model 3 is a first step.
 
 ## References
