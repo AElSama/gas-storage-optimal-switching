@@ -219,7 +219,7 @@ def lsmc_value(phys, N=2000, N_eval=20000, n_grid=None, ridge=1e-6,
     With the hat basis, the regression inventory grid must contain the hat
     nodes: ``(n_grid - 1)`` a multiple of ``(n_nodes - 1)``. Otherwise the
     least-squares projection overshoots between nodes and the error compounds
-    over hundreds of daily steps (seen: total 0.06 instead of 1.72 with
+    over hundreds of daily steps (seen: a value about 30 times too small with
     n_grid=31, n_nodes=13). Default: two grid points per node interval."""
     if phys.get("basis_kind") == "hat":
         k = phys["n_nodes"] - 1
