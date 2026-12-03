@@ -139,6 +139,7 @@ See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
 | [`notebooks/01_validation_ly_vath_pham.ipynb`](notebooks/01_validation_ly_vath_pham.ipynb) | Switching scheme vs closed-form solution, convergence in N, Δt, T |
 | [`notebooks/02_gas_storage_blsm.ipynb`](notebooks/02_gas_storage_blsm.ipynb) | Models 1 and 2, Carmona–Ludkovski tables, figures, annex (estimator comparison, basis degree, convergence, P&L / VaR) |
 | [`notebooks/03_multifactor_jumps.ipynb`](notebooks/03_multifactor_jumps.ipynb) | Model 3: two-factor price with jumps, value surface, jump-intensity sensitivity |
+| [`docs/storage_research_note.pdf`](docs/storage_research_note.pdf) | Research note (English, 4 pages): storage valuation and hedging on the EIA STEO Henry Hub path; source, figures and run script in [`docs/`](docs) |
 | [`report/memoire_switching_optimal_FR.pdf`](report/memoire_switching_optimal_FR.pdf) | Full thesis (French, 20 pages) |
 | [`figures/`](figures) | Figures used in this README |
 
