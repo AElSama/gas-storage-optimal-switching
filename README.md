@@ -130,6 +130,7 @@ See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
 | [`src/gas_storage/models.py`](src/gas_storage/models.py) | Physics of Models 1, 2, 3 (Carmona–Ludkovski), reference tables |
 | [`src/gas_storage/ly_vath_pham.py`](src/gas_storage/ly_vath_pham.py) | Closed-form two-regime benchmark and its regression scheme |
 | [`src/gas_storage/market.py`](src/gas_storage/market.py) | Facility on a real forward curve: exact intrinsic DP, LSMC, OU calibration |
+| [`src/gas_storage/greeks.py`](src/gas_storage/greeks.py) | Forward deltas by contract month (exact intrinsic, LSMC pathwise, full-revaluation control) and delta-hedging backtest |
 | [`src/gas_storage/data.py`](src/gas_storage/data.py) | Public data loaders: Henry Hub spot (EIA), Henry Hub futures strip |
 | [`scripts/value_hh_storage.py`](scripts/value_hh_storage.py) | Intrinsic vs extrinsic value of a storage year on today's Henry Hub curve |
 | [`tests/`](tests) | Known-solution tests and bit-for-bit reproduction of the notebooks |
@@ -163,6 +164,10 @@ notebook code (kept frozen in `tests/legacy_notebooks.py`), so the results above
 | Market LSMC with σ → 0 | exact intrinsic DP | < 1% |
 | Simulated spot | E[S_t] = F(0,t) | < 2% |
 | OU calibration on simulated data | true κ, σ | 35%, 5% |
+| Intrinsic delta, two-month curve | −(1+fuel) and +1 | 1e-12 |
+| Intrinsic delta vs finite differences of the DP | exact | 1e-8 |
+| LSMC pathwise delta vs full revaluation (retrained, same seeds) | envelope theorem | 0.03 |
+| Hedge gains | martingale: mean 0 | 4 s.e. |
 
 ## Market valuation: intrinsic vs extrinsic
 
@@ -178,6 +183,22 @@ notebook code (kept frozen in `tests/legacy_notebooks.py`), so the results above
 Before the real run it re-checks the σ → 0 limit on the day's curve. The report (with raw prices)
 goes to `output/`, which is git-ignored.
 
+## Forward deltas by contract month and delta hedging
+
+`gas_storage.greeks` turns the value into a hedgeable book: the delta of contract *k* is the change in
+present value for +1 $/MMBtu on that month (MMBtu of contract per MMBtu of capacity; negative = injection
+month, positive = withdrawal month).
+
+- **Intrinsic**: exact. The intrinsic value is a max of functions linear in the curve, so its delta is the
+  discounted net volume of the optimal schedule in month *k* (injections grossed up by the fuel).
+- **LSMC**: pathwise. Since S_m = F_k·exp(Y_m − v_m/2) for every day of month *k*, the derivative of each
+  path's cash flows is the traded volume times S_m/F_k; re-optimising after a bump has no first-order effect
+  (envelope theorem), which a full revaluation checks.
+- **Backtest**: contracts priced in the model (average of E_t[S_m] over the month), weekly rebalancing with
+  conditional deltas regressed on independent training paths, P&L measured on fresh paths.
+
+(Example figures removed: they were computed on licensed exchange prices.)
+
 ## Limitations and next steps
 
 - **Model 2 vs Model 3 fuel convention**: in notebook 02 (Model 2) gas losses add to the injected *volume*
@@ -188,8 +209,8 @@ goes to `output/`, which is git-ignored.
 
 - **Basis truncation** in low-rate configurations: a richer basis or a non-polynomial approximator (Deep BSDE)
   would reduce the bias.
-- **Greeks**: the max in the Bellman recursion makes finite differences unstable; Malliavin / pathwise methods
-  are a natural extension.
+- **Greeks**: forward deltas are in `gas_storage.greeks` (pathwise, checked by full revaluation). Gamma and
+  vega, and a finer inventory basis to remove the December/February artefact, are next.
 - **Correlated multi-commodity dynamics** for spread trading, of which Model 3 is a first step.
 
 ## References
