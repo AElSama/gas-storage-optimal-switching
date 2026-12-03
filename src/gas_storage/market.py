@@ -169,7 +169,8 @@ def make_market_storage(curve, facility, valuation_date, start, end,
             "step_uses_m": True, "invert": None, "C_max": 1.0, "C0": fac.C0, "r": r,
             "T": T, "K_switch": 0.0, "regime0": 0, "price0": F[0],
             "M": M, "F": F, "m_start": m_start, "dt": dt,
-            "basis_kind": basis_kind, "n_nodes": n_nodes}
+            "basis_kind": basis_kind, "n_nodes": n_nodes,
+            "valuation_date": valuation_date, "kappa": kappa, "sigma": sigma}
 
 
 # ---------------------------------------------------------------------------
