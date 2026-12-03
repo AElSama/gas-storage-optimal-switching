@@ -152,7 +152,7 @@ def test_calibrate_ou_recovers_parameters():
 
 def test_misaligned_inventory_grid_is_refused():
     """Regression for a silent failure: hat nodes off the regression grid made
-    the backward recursion unstable (value 0.06 instead of 1.7)."""
+    the backward recursion unstable (value about 30 times too small)."""
     phys = MK.make_market_storage(seasonal_curve(), MK.Facility(), VAL, START, END,
                                   kappa=10.0, sigma=0.5)
     with pytest.raises(ValueError):
