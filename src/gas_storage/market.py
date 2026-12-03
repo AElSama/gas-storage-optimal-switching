@@ -168,7 +168,8 @@ def make_market_storage(curve, facility, valuation_date, start, end,
     return {"simulate": simulate, "basis": basis, "terminal": terminal, "step": step,
             "step_uses_m": True, "invert": None, "C_max": 1.0, "C0": fac.C0, "r": r,
             "T": T, "K_switch": 0.0, "regime0": 0, "price0": F[0],
-            "M": M, "F": F, "m_start": m_start, "dt": dt}
+            "M": M, "F": F, "m_start": m_start, "dt": dt,
+            "basis_kind": basis_kind, "n_nodes": n_nodes}
 
 
 # ---------------------------------------------------------------------------
@@ -210,8 +211,24 @@ def intrinsic_value(phys, facility, return_schedule=True):
 # ---------------------------------------------------------------------------
 # LSMC value and intrinsic / extrinsic split
 # ---------------------------------------------------------------------------
-def lsmc_value(phys, N=2000, N_eval=20000, n_grid=31, ridge=1e-6,
+def lsmc_value(phys, N=2000, N_eval=20000, n_grid=None, ridge=1e-6,
                seed_backward=83, seed_forward=84):
+    """LSMC value of the market model.
+
+    With the hat basis, the regression inventory grid must contain the hat
+    nodes: ``(n_grid - 1)`` a multiple of ``(n_nodes - 1)``. Otherwise the
+    least-squares projection overshoots between nodes and the error compounds
+    over hundreds of daily steps (seen: total 0.06 instead of 1.72 with
+    n_grid=31, n_nodes=13). Default: two grid points per node interval."""
+    if phys.get("basis_kind") == "hat":
+        k = phys["n_nodes"] - 1
+        if n_grid is None:
+            n_grid = 2 * k + 1
+        if (n_grid - 1) % k:
+            raise ValueError(f"n_grid - 1 must be a multiple of n_nodes - 1 = {k} "
+                             f"(got n_grid={n_grid}); try {2 * k + 1} or {4 * k + 1}")
+    elif n_grid is None:
+        n_grid = 31
     cfg = {"M": phys["M"], "N": N, "N_eval": N_eval, "n_grid": n_grid, "ridge": ridge}
     cc = E.train_backward(phys, cfg, np.random.default_rng(seed_backward))
     pv = E.value_forward(phys, cc, cfg, np.random.default_rng(seed_forward))
