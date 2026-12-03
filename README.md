@@ -105,25 +105,86 @@ Distribution of the realised P&L per path at the optimum (Model 1): mean 9.17 (=
 
 ---
 
+## Quick start (notebook, Colab or Jupyter)
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/AElSama/gas-storage-optimal-switching/blob/main/notebooks/00_demarrage.ipynb)
+
+```python
+!pip install -q git+https://github.com/AElSama/gas-storage-optimal-switching
+import gas_storage as gs
+
+gs.carmona_check()                                   # known-solution check first: 9.35 in the paper
+curve = gs.hh_curve("2027-01", 15)                   # Henry Hub futures strip (public data)
+out = gs.value_split(curve, gs.Facility(), curve.as_of, gs.d("2027-04-01"), gs.d("2028-04-01"),
+                     kappa=13.0, sigma=0.78)
+out["intrinsic"], out["extrinsic"], out["total"]
+```
+
+See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
+
 ## Repository
 
 | Path | Content |
 |---|---|
+| [`src/gas_storage/engine.py`](src/gas_storage/engine.py) | Decoupled BLSM engine (backward / forward / point value), model-agnostic |
+| [`src/gas_storage/models.py`](src/gas_storage/models.py) | Physics of Models 1, 2, 3 (Carmona–Ludkovski), reference tables |
+| [`src/gas_storage/ly_vath_pham.py`](src/gas_storage/ly_vath_pham.py) | Closed-form two-regime benchmark and its regression scheme |
+| [`src/gas_storage/market.py`](src/gas_storage/market.py) | Facility on a real forward curve: exact intrinsic DP, LSMC, OU calibration |
+| [`src/gas_storage/data.py`](src/gas_storage/data.py) | Public data loaders: Henry Hub spot (EIA), Henry Hub futures strip |
+| [`scripts/value_hh_storage.py`](scripts/value_hh_storage.py) | Intrinsic vs extrinsic value of a storage year on today's Henry Hub curve |
+| [`tests/`](tests) | Known-solution tests and bit-for-bit reproduction of the notebooks |
+| [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb) | Starter (opens in Colab): check, curve, calibration, intrinsic vs extrinsic, public desk forecasts and scores |
 | [`notebooks/01_validation_ly_vath_pham.ipynb`](notebooks/01_validation_ly_vath_pham.ipynb) | Switching scheme vs closed-form solution, convergence in N, Δt, T |
-| [`notebooks/02_gas_storage_blsm.ipynb`](notebooks/02_gas_storage_blsm.ipynb) | Main notebook: decoupled BLSM engine, Models 1 and 2, Carmona–Ludkovski tables, figures, annex (estimator comparison, basis degree, convergence, P&L / VaR) |
+| [`notebooks/02_gas_storage_blsm.ipynb`](notebooks/02_gas_storage_blsm.ipynb) | Models 1 and 2, Carmona–Ludkovski tables, figures, annex (estimator comparison, basis degree, convergence, P&L / VaR) |
 | [`notebooks/03_multifactor_jumps.ipynb`](notebooks/03_multifactor_jumps.ipynb) | Model 3: two-factor price with jumps, value surface, jump-intensity sensitivity |
 | [`report/memoire_switching_optimal_FR.pdf`](report/memoire_switching_optimal_FR.pdf) | Full thesis (French, 20 pages) |
 | [`figures/`](figures) | Figures used in this README |
 
 ```bash
-pip install -r requirements.txt
-jupyter notebook notebooks/
+pip install -r requirements.txt     # pinned versions, Python 3.13
+pip install -e .                    # the gas_storage package
+python -m pytest -m "not slow"      # known-solution tests, about 1 minute
+python -m pytest -m slow            # full-size reproductions (Tables 3-4, notebook 01), tens of minutes
+python scripts/value_hh_storage.py  # storage year on today's Henry Hub curve -> output/
 ```
 
-Notebooks run top to bottom (Python, NumPy, Matplotlib). They are compute-heavy: notebook 01 (validation grid and
-convergence study) and the annex of notebook 02 (multi-seed studies) can take tens of minutes on a laptop.
+The notebooks import the engine from the package (they also work from a plain clone, without `pip install -e .`).
+`tests/test_reproduce_notebooks.py` checks that the package gives **bit-for-bit** the numbers of the original
+notebook code (kept frozen in `tests/legacy_notebooks.py`), so the results above are unchanged.
+
+### Known-solution tests (desk rule: no valuation without one)
+
+| Test | Known solution | Tolerance |
+|---|---|---|
+| Ly Vath & Pham, 3 prices around x\* | closed form | < 0.5% |
+| Carmona–Ludkovski reference case | 9.35 (paper), 9.29 (notebook) | 1.5%, exact to 2 decimals |
+| Carmona–Ludkovski Table 3 and Table 4 (slow) | paper values, monotonicities | as in the notebook |
+| Intrinsic DP, two-month curve | b − a(1+fuel) − costs | 1e-9 |
+| Market LSMC with σ → 0 | exact intrinsic DP | < 1% |
+| Simulated spot | E[S_t] = F(0,t) | < 2% |
+| OU calibration on simulated data | true κ, σ | 35%, 5% |
+
+## Market valuation: intrinsic vs extrinsic
+
+`scripts/value_hh_storage.py` values one storage year (default April to March, fill in 120 days, empty in
+60 days, normalised capacity) against the current Henry Hub futures strip:
+
+- **intrinsic**: exact dynamic programming on the forward curve (value lockable today with a static hedge);
+- **total**: the same decoupled LSMC engine, under a one-factor price centred on the curve,
+  S_t = F(0,t)·exp(Y_t − v(t)/2) with Y an OU calibrated on Henry Hub spot (robust estimator, so that
+  the few winter spikes do not become a permanent volatility);
+- **extrinsic** = total − intrinsic, with convergence in N, seeds and a κ × σ sensitivity grid.
+
+Before the real run it re-checks the σ → 0 limit on the day's curve. The report (with raw prices)
+goes to `output/`, which is git-ignored.
 
 ## Limitations and next steps
+
+- **Model 2 vs Model 3 fuel convention**: in notebook 02 (Model 2) gas losses add to the injected *volume*
+  (cost (rate + loss)·g·dt), in notebook 03 (Model 3) they add to the *price* (cost rate·(g + loss)·dt).
+  Both are kept as in the thesis; to be harmonised.
+- **Market model**: one OU factor on spot, so long-dated forward volatility is under-represented; spikes are
+  excluded from σ (a jump factor as in Model 3 is the natural next step); no ratchets, bid/ask or financing cost.
 
 - **Basis truncation** in low-rate configurations: a richer basis or a non-polynomial approximator (Deep BSDE)
   would reduce the bias.
