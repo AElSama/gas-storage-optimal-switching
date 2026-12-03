@@ -8,11 +8,9 @@ version = "0.1.0"
 description = "Gas storage valuation by optimal switching (decoupled bivariate LSMC)"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.26"]
+dependencies = ["numpy>=1.26", "pandas>=2.0", "requests>=2.31", "xlrd>=2.0", "matplotlib>=3.8"]
 
 [project.optional-dependencies]
-market = ["pandas>=2.0", "requests>=2.31", "xlrd>=2.0"]
-plots = ["matplotlib>=3.8"]
 notebooks = ["matplotlib>=3.8", "pandas>=2.0", "tqdm>=4.66", "jupyter"]
 dev = ["pytest>=8"]
 

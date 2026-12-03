@@ -66,11 +66,11 @@ def main():
 
     # 1. data -------------------------------------------------------------
     import pandas as pd
-    spot = data.fetch_hh_spot(refresh=a.refresh)
+    spot = data.fetch_hh_spot(cache_dir=ROOT / "data" / "raw", refresh=a.refresh)
     today = date.today()
     first = month_add(date(today.year, today.month, 1), 1)
     n_months = (end.year - first.year) * 12 + end.month - first.month
-    curve = data.fetch_hh_curve(first, n_months, refresh=a.refresh)
+    curve = data.fetch_hh_curve(first, n_months, cache_dir=ROOT / "data" / "raw", refresh=a.refresh)
     val = curve.as_of
     say(f"# Stockage Henry Hub : intrinsèque vs extrinsèque ({val})")
     say()

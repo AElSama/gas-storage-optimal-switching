@@ -105,6 +105,21 @@ Distribution of the realised P&L per path at the optimum (Model 1): mean 9.17 (=
 
 ---
 
+## Quick start (notebook, Colab or Jupyter)
+
+```python
+!pip install -q git+https://github.com/AElSama/gas-storage-optimal-switching
+import gas_storage as gs
+
+gs.carmona_check()                                   # known-solution check first: 9.35 in the paper
+curve = gs.hh_curve("2027-01", 15)                   # Henry Hub futures strip (public data)
+out = gs.value_split(curve, gs.Facility(), curve.as_of, gs.d("2027-04-01"), gs.d("2028-04-01"),
+                     kappa=13.0, sigma=0.78)
+out["intrinsic"], out["extrinsic"], out["total"]
+```
+
+See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
+
 ## Repository
 
 | Path | Content |
@@ -116,6 +131,7 @@ Distribution of the realised P&L per path at the optimum (Model 1): mean 9.17 (=
 | [`src/gas_storage/data.py`](src/gas_storage/data.py) | Public data loaders: Henry Hub spot (EIA), Henry Hub futures strip |
 | [`scripts/value_hh_storage.py`](scripts/value_hh_storage.py) | Intrinsic vs extrinsic value of a storage year on today's Henry Hub curve |
 | [`tests/`](tests) | Known-solution tests and bit-for-bit reproduction of the notebooks |
+| [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb) | Five-cell starter: check, curve, calibration, intrinsic vs extrinsic |
 | [`notebooks/01_validation_ly_vath_pham.ipynb`](notebooks/01_validation_ly_vath_pham.ipynb) | Switching scheme vs closed-form solution, convergence in N, Δt, T |
 | [`notebooks/02_gas_storage_blsm.ipynb`](notebooks/02_gas_storage_blsm.ipynb) | Models 1 and 2, Carmona–Ludkovski tables, figures, annex (estimator comparison, basis degree, convergence, P&L / VaR) |
 | [`notebooks/03_multifactor_jumps.ipynb`](notebooks/03_multifactor_jumps.ipynb) | Model 3: two-factor price with jumps, value surface, jump-intensity sensitivity |

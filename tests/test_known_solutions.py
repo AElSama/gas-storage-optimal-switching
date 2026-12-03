@@ -148,3 +148,12 @@ def test_calibrate_ou_recovers_parameters():
     k_hat, s_hat, _ = MK.calibrate_ou(np.exp(y))
     assert k_hat == pytest.approx(kappa, rel=0.35)      # kappa is notoriously noisy
     assert s_hat == pytest.approx(sigma, rel=0.05)
+
+
+def test_misaligned_inventory_grid_is_refused():
+    """Regression for a silent failure: hat nodes off the regression grid made
+    the backward recursion unstable (value 0.06 instead of 1.7)."""
+    phys = MK.make_market_storage(seasonal_curve(), MK.Facility(), VAL, START, END,
+                                  kappa=10.0, sigma=0.5)
+    with pytest.raises(ValueError):
+        MK.lsmc_value(phys, N=50, N_eval=100, n_grid=31)

@@ -4,7 +4,7 @@
 - Henry Hub NYMEX futures by contract, Yahoo Finance chart endpoint
   (tickers ``NG<month code><yy>.NYM``, e.g. ``NGJ27.NYM`` = April 2027).
 
-Raw prices are cached under ``data/raw/`` which is git-ignored: the desk keeps
+Raw prices are cached under ``./data/raw/`` (git-ignored): the desk keeps
 raw prices private and only publishes derived numbers.
 """
 from __future__ import annotations
@@ -22,7 +22,9 @@ EIA_HH_SPOT = "https://www.eia.gov/dnav/ng/hist_xls/RNGWHHDd.xls"
 YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{ticker}?range=1mo&interval=1d"
 UA = {"User-Agent": "Mozilla/5.0 (research script)"}
 
-RAW_DIR = Path(__file__).resolve().parents[2] / "data" / "raw"
+def _raw_dir(cache_dir):
+    """Default cache: ./data/raw relative to where you run (git-ignored)."""
+    return Path(cache_dir) if cache_dir else Path.cwd() / "data" / "raw"
 
 
 def hh_ticker(year, month):
@@ -36,9 +38,10 @@ def _get(url, timeout=30):
     return r
 
 
-def fetch_hh_spot(cache_dir=RAW_DIR, refresh=False):
+def fetch_hh_spot(cache_dir=None, refresh=False):
     """Henry Hub daily spot ($/MMBtu) as a pandas Series indexed by date."""
     import pandas as pd
+    cache_dir = _raw_dir(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / "eia_hh_spot_daily.xls"
     if refresh or not path.exists():
@@ -62,9 +65,10 @@ def _last_close(ticker):
     return float(c), datetime.fromtimestamp(t, tz=timezone.utc).date()
 
 
-def fetch_hh_curve(first_month, n_months, cache_dir=RAW_DIR, refresh=False):
+def fetch_hh_curve(first_month, n_months, cache_dir=None, refresh=False):
     """Henry Hub monthly forward curve from ``first_month`` (a date, day 1)
     over ``n_months`` contracts, last available daily close of each."""
+    cache_dir = _raw_dir(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / f"hh_curve_{first_month:%Y%m}_{n_months}.json"
     if refresh or not path.exists():
