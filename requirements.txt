@@ -1,5 +1,11 @@
-numpy
-matplotlib
-pandas
-tqdm
+# Pinned versions, tested with Python 3.13 (tests: python -m pytest).
+# Install the package itself with: pip install -e .
+numpy==2.5.3
+pandas==3.0.5
+matplotlib==3.11.2
+requests==2.34.2
+xlrd==2.0.2
+tqdm==4.70.1
+pytest==9.1.1
+# Notebooks only (not pinned: interactive tooling)
 jupyter
