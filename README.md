@@ -132,6 +132,7 @@ See [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb).
 | [`src/gas_storage/market.py`](src/gas_storage/market.py) | Facility on a real forward curve: exact intrinsic DP, LSMC, OU calibration |
 | [`src/gas_storage/greeks.py`](src/gas_storage/greeks.py) | Forward deltas by contract month (exact intrinsic, LSMC pathwise, full-revaluation control) and delta-hedging backtest |
 | [`src/gas_storage/data.py`](src/gas_storage/data.py) | Public data loaders: Henry Hub spot (EIA), Henry Hub futures strip |
+| [`scripts/stylized_example.py`](scripts/stylized_example.py) | README example (value, deltas, hedging backtest) on a public stylised curve |
 | [`scripts/value_hh_storage.py`](scripts/value_hh_storage.py) | Intrinsic vs extrinsic value of a storage year on today's Henry Hub curve |
 | [`tests/`](tests) | Known-solution tests and bit-for-bit reproduction of the notebooks |
 | [`notebooks/00_demarrage.ipynb`](notebooks/00_demarrage.ipynb) | Starter (opens in Colab): check, curve, calibration, intrinsic vs extrinsic, public desk forecasts and scores |
@@ -197,7 +198,48 @@ month, positive = withdrawal month).
 - **Backtest**: contracts priced in the model (average of E_t[S_m] over the month), weekly rebalancing with
   conditional deltas regressed on independent training paths, P&L measured on fresh paths.
 
-(Example figures removed: they were computed on licensed exchange prices.)
+**Example on a stylised curve.** Exchange prices (CME/NYMEX) are licensed, so this repository publishes
+neither them nor any figure computed from them. The example below uses a synthetic curve,
+F(month) = 3.0 + 0.6·cos(2π(month − 1)/12) $/MMBtu (peak in January, trough in July), with κ = 13 and
+σ = 0.78 calibrated on EIA Henry Hub spot (public domain). Storage year April 2027 to March 2028,
+N = 1000, N_eval = 10000; reproduce with `python scripts/stylized_example.py` (about 4 minutes). For the
+same analysis on today's market curve, run `scripts/value_hh_storage.py` (private output in `output/`).
+
+Value: intrinsic 0.902, extrinsic 0.337, total 1.239 ± 0.007 $/MMBtu of capacity (σ → 0 check: −0.50%).
+
+Deltas in MMBtu per MMBtu of capacity (LSMC 95% half-width ≤ 0.004):
+
+| Month | 04 | 05 | 06 | 07 | 08 | 09 | 10 | 11 | 12 | 01 | 02 | 03 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Intrinsic | 0 | 0 | −0.247 | −0.255 | −0.254 | −0.228 | 0 | 0 | +0.464 | +0.494 | 0 | 0 |
+| LSMC | −0.053 | −0.110 | −0.173 | −0.205 | −0.176 | −0.078 | +0.028 | +0.112 | +0.214 | +0.283 | +0.224 | +0.092 |
+
+Full revaluation (retrained LSMC, ±2% bump, same seeds) gives −0.054 (Apr), −0.205 (Jul), +0.269 (Jan)
+against −0.053, −0.205, +0.283 pathwise; the January gap (0.014) is the LSMC re-optimisation noise, within
+the 0.03 tolerance of the test. With volatility the injection is spread over the year (the facility trades
+the spot's mean reversion), so the intrinsic hedge is not the right hedge.
+
+Std of the discounted P&L on 4000 fresh paths ($/MMBtu of capacity, mean ≈ 1.24 in every case; mean
+hedge gain within 2 s.e. of 0):
+
+| Hedge | Monthly futures (expire before delivery) | Hedged to the end of the delivery month |
+|---|---|---|
+| None | 0.365 | 0.365 |
+| Static, intrinsic deltas | 0.275 | 0.271 |
+| Static, LSMC deltas at t = 0 | 0.228 | 0.178 |
+| Dynamic, weekly | 0.197 | 0.071 |
+| Dynamic, daily | 0.197 | 0.050 |
+
+With monthly futures only, a floor of about 0.2 remains whatever the hedge: it is the spot risk inside the
+delivery month (half-life of 13 days, so a monthly contract barely sees it), which is where the extrinsic
+value is earned. Hedging each month to its end (balance-of-month / daily products) removes about 85% of
+the risk.
+
+**Caveat, LSMC bias on the deltas.** At σ → 0 the LSMC value is within 0.5% of the intrinsic, but its
+deltas need not be: when two months are almost equivalent once discounted, a tiny value error can move
+a large volume from one to the other, because the hat basis in inventory (13 nodes by default) cannot
+follow every kink of the value. More nodes (`n_nodes=31`, with `n_grid` a multiple) reduce the artefact;
+read the per-month hedge to about ±0.02 and check it against a full revaluation (`greeks.fd_deltas`).
 
 ## Limitations and next steps
 
@@ -210,7 +252,7 @@ month, positive = withdrawal month).
 - **Basis truncation** in low-rate configurations: a richer basis or a non-polynomial approximator (Deep BSDE)
   would reduce the bias.
 - **Greeks**: forward deltas are in `gas_storage.greeks` (pathwise, checked by full revaluation). Gamma and
-  vega, and a finer inventory basis to remove the December/February artefact, are next.
+  vega, and a finer inventory basis to remove the delta artefact, are next.
 - **Correlated multi-commodity dynamics** for spread trading, of which Model 3 is a first step.
 
 ## References
